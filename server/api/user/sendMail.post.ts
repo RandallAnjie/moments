@@ -11,6 +11,7 @@ import { sendEmail } from '~/utils/sendEmail'
 import { useDb, type DB } from '~/lib/db/d1'
 import { config as configTable, systemConfig, users } from '~/lib/db/schema'
 import { getCfEnv } from '~/lib/cf-env'
+import { clientIp, withinRateLimit } from '~/lib/security'
 
 type sendMailReq = {
   email: string
@@ -27,12 +28,46 @@ function getKv(event: any): KVNamespace {
   return kv
 }
 
+// One answer for a reset whatever the account: the reply used to tell an
+// existing account (and one with a code pending) from a missing one.
+const RESET_ANSWER = '如果您的登陆名/邮箱存在于我们的数据库中，我们将发送一封邮件到您的邮箱，请注意查收'
+const EMAIL_PATTERN = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+$/
+
 export default defineEventHandler(async (event) => {
-  let { email, action } = (await readBody(event)) as sendMailReq
+  const body = ((await readBody(event)) ?? {}) as Partial<sendMailReq>
+  let email = typeof body.email === 'string' ? body.email.trim().slice(0, 320) : ''
+  const action = typeof body.action === 'string' ? body.action : ''
   let userid = 0
+
+  // Checked before anything is looked up (the pending-code lookup used to
+  // run first on whatever action+email was sent).
+  if (!['register', 'resetPassword', 'changeEmail'].includes(action)) {
+    return { success: false, message: '参数错误' }
+  }
+  if (!email) {
+    return { success: false, message: '邮箱不能为空' }
+  }
+  if (action !== 'resetPassword' && !EMAIL_PATTERN.test(email)) {
+    return { success: false, message: '邮箱格式不正确' }
+  }
+  // Changing the address belongs to a signed-in member.
+  if (action === 'changeEmail' && !event.context.userId) {
+    return { success: false, message: '请先登录' }
+  }
 
   const db = useDb(event)
   const kv = getKv(event)
+
+  // Mail is sent from the site's own address: a few per caller per hour.
+  if (!(await withinRateLimit(kv, `sendMail:ip:${clientIp(event)}`, 6, 3600))) {
+    return { success: false, message: '发送过于频繁，请稍后再试' }
+  }
+
+  const quietly = async () => {
+    // A random pause, so the time taken does not tell either.
+    await new Promise((resolve) => setTimeout(resolve, Math.floor(Math.random() * 1500) + 500))
+    return { success: true, message: RESET_ANSWER }
+  }
 
   if (action === 'resetPassword') {
     // Legacy behaviour: try username lookup first (the form posts a single
@@ -55,32 +90,20 @@ export default defineEventHandler(async (event) => {
         email = byEmail[0].eMail
         userid = byEmail[0].id
       } else {
-        // Random 2–8s delay to mask whether the account exists (timing attack).
-        await new Promise((resolve) =>
-          setTimeout(resolve, Math.floor(Math.random() * 6000) + 2000),
-        )
-        return {
-          success: true,
-          message:
-            '如果您的登陆名/邮箱存在于我们的数据库中，我们将发送一封邮件到您的邮箱，请注意查收',
-        }
+        return quietly()
       }
     }
-  }
-
-  const existing = await kv.get(action + email)
-  if (existing) {
-    return { success: false, message: '上一条验证码还未过期，请五分钟后再试' }
-  }
-
-  if (!email) {
-    return { success: false, message: '邮箱不能为空' }
-  } else if (!/^[a-zA-Z0-9_-]+@[a-zA-Z0-9_-]+(\.[a-zA-Z0-9_-]+)+$/.test(email)) {
-    return { success: false, message: '邮箱格式不正确' }
-  }
-
-  if (!['register', 'resetPassword', 'changeEmail'].includes(action)) {
-    return { success: false, message: '参数错误' }
+    if (!EMAIL_PATTERN.test(email) || await kv.get(action + email)) {
+      return quietly()
+    }
+  } else {
+    if (await kv.get(action + email)) {
+      return { success: false, message: '上一条验证码还未过期，请五分钟后再试' }
+    }
+    if (action === 'changeEmail') {
+      const taken = await db.select({ id: users.id }).from(users).where(eq(users.eMail, email)).limit(1)
+      if (taken[0]) return { success: false, message: '邮箱已存在' }
+    }
   }
 
   const verificationCode = await generateVerificationCode(db)
@@ -160,13 +183,13 @@ export default defineEventHandler(async (event) => {
     await kv.put(action + email, verificationCode, { expirationTtl: 5 * 60 })
     return {
       success: true,
-      message: '验证码已发送至您的邮箱，验证码五分钟内有效，请注意查收',
+      message: action === 'resetPassword' ? RESET_ANSWER : '验证码已发送至您的邮箱，验证码五分钟内有效，请注意查收',
     }
   }
+  if (action === 'resetPassword') return quietly()
   return {
     success: false,
     message: '验证码发送失败，请检查邮箱是否正确，或当前邮件服务异常稍后再试',
-    error: result.error,
   }
 })
 

@@ -3,6 +3,7 @@
 import { eq } from 'drizzle-orm'
 import { useDb } from '~/lib/db/d1'
 import { pushSubscriptions } from '~/lib/db/schema'
+import { isAllowedPushEndpoint } from '~/lib/security'
 
 type SubReq = {
   endpoint: string
@@ -16,6 +17,14 @@ export default defineEventHandler(async (event) => {
   }
   const body = (await readBody(event)) as SubReq
   if (!body?.endpoint || !body?.keys?.p256dh || !body?.keys?.auth) {
+    return { success: false, message: '参数不完整' }
+  }
+  // The server posts to this address: only a browser push service's, not
+  // any URL a member names (2026-12-11).
+  if (!isAllowedPushEndpoint(body.endpoint)) {
+    return { success: false, message: '不支持的推送地址' }
+  }
+  if (typeof body.keys.p256dh !== 'string' || typeof body.keys.auth !== 'string' || body.keys.p256dh.length > 200 || body.keys.auth.length > 100) {
     return { success: false, message: '参数不完整' }
   }
 

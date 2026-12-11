@@ -1,5 +1,6 @@
 import short from 'short-uuid'
 import { getCfEnv } from '~/lib/cf-env'
+import { sniffUpload, UPLOAD_TYPES } from '~/lib/security'
 
 type FileInfo = { name: string; filename: string; data: Uint8Array; type: string }
 
@@ -42,7 +43,15 @@ async function waitForR2Propagation(
   return { visible: false, waitedMs: Date.now() - start }
 }
 
+/** Largest upload taken (Live Photo videos included). */
+const MAX_UPLOAD_BYTES = 100 * 1024 * 1024
+
 export default defineEventHandler(async (event) => {
+  // The handler checks the session itself: the middleware's list was
+  // skipped with a trailing slash (2026-12-11).
+  if (!event.context.userId) {
+    throw createError({ statusCode: 401, statusMessage: 'Unauthorized' })
+  }
   const formData = await readMultipartFormData(event)
   if (!formData || formData.length === 0) {
     return {
@@ -52,15 +61,17 @@ export default defineEventHandler(async (event) => {
     }
   }
   const file = formData[0] as FileInfo
-  // 允许 image/*（普通照片）和 video/quicktime + video/mp4（Live Photo 配套视频）
-  const isImage = file?.type?.startsWith('image/')
-  const isVideo = file?.type === 'video/quicktime'
-    || file?.type === 'video/mp4'
-    || /\.(mov|mp4|m4v)$/i.test(file?.filename || file?.name || '')
-  if (!isImage && !isVideo) {
+  if (!file?.data || file.data.byteLength === 0 || file.data.byteLength > MAX_UPLOAD_BYTES) {
+    return { success: false, message: '文件为空或过大', filename: '' }
+  }
+  // The file is what its bytes say, never what the browser claims: an SVG
+  // or HTML page sent as image/svg+xml or text/html was served from this
+  // origin and ran as a page (stored XSS, 2026-12-11).
+  const sniffed = sniffUpload(file.data)
+  if (!sniffed) {
     return {
       success: false,
-      message: '只支持上传图片或视频文件',
+      message: '只支持上传图片（JPEG/PNG/GIF/WebP/AVIF/HEIC）或视频（MP4/MOV）',
       filename: '',
     }
   }
@@ -75,16 +86,16 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  // 文件扩展名优先取上传文件名（保留 .mov/.heic 等），fallback 用 MIME
+  // The name's extension is kept only when it agrees with the bytes (.mov vs .mp4, .jpeg vs .jpg).
   const nameForExt = file?.filename || file?.name || ''
   const extFromName = nameForExt.includes('.') ? nameForExt.split('.').pop()!.toLowerCase() : ''
-  const filetype = extFromName || (file?.type?.split('/')[1] || 'bin')
+  const filetype = extFromName && UPLOAD_TYPES[extFromName] === UPLOAD_TYPES[sniffed] ? extFromName : sniffed
   const filename = short.generate()
   const key = `${filename}.${filetype}`
 
   try {
     await uploads.put(key, file.data, {
-      httpMetadata: { contentType: file.type || 'application/octet-stream' },
+      httpMetadata: { contentType: UPLOAD_TYPES[filetype] },
     })
   } catch (e) {
     // 之前只 console.log 错误,接口返「上传文件失败」无任何细节,

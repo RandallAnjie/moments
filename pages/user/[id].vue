@@ -39,7 +39,7 @@ import OnesMemo from "~/components/OnesMemo.vue";
 import dayjs from "dayjs";
 import {toast} from "vue-sonner";
 
-const token = useCookie('token')
+const token = useSignedIn()
 const route = useRoute()
 
 const userId = useCookie('userId');
@@ -68,7 +68,7 @@ onMounted(async () => {
   const res = await $fetch('/api/user/settings/get?user=' + findId)
   if (res.success && res.data && res.data.personalCss) {
     const style = document.createElement('style');
-    style.innerHTML = res.data.personalCss;
+    style.textContent = res.data.personalCss;
     document.head.appendChild(style);
   }
 

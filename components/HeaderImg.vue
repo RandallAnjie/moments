@@ -60,7 +60,7 @@ import { headigUpdateEvent, settingsUpdateEvent } from '~/lib/event';
 import { getImgUrl } from '~/lib/utils';
 import { onMounted, ref, computed } from 'vue';
 const colorMode = useColorMode();
-const token = useCookie('token');
+const token = useSignedIn();
 const route = useRoute();
 
 const userId = useCookie('userId');

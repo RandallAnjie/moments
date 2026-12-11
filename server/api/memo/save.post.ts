@@ -8,6 +8,7 @@
 import { and, desc, eq } from 'drizzle-orm'
 import { aliTextJudge } from '~/utils/aliTextJudge'
 import { sendEmail } from '~/utils/sendEmail'
+import { escapeHtml } from '~/lib/security'
 import { useDb } from '~/lib/db/d1'
 import { pushToUser } from '~/lib/push'
 import { config as configTable, memos, systemConfig, users } from '~/lib/db/schema'
@@ -251,8 +252,8 @@ export default defineEventHandler(async (event) => {
               '{MemoUrl}',
               `${siteUrl}/detail/${resultId}`,
             )
-            tmpmsg = tmpmsg.replaceAll('{Nickname}', senderNickname)
-            tmpmsg = tmpmsg.replaceAll('{Content}', body.content)
+            tmpmsg = tmpmsg.replaceAll('{Nickname}', escapeHtml(senderNickname))
+            tmpmsg = tmpmsg.replaceAll('{Content}', escapeHtml(body.content))
             if (siteConfig?.enableEmail) {
               await sendEmail(event, {
                 email: userat.eMail,

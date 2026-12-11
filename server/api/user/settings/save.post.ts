@@ -3,7 +3,9 @@
 //   - bcrypt -> Web Crypto PBKDF2 via hashPassword()
 //   - redis -> KV binding (key `changeEmail${newEMail}` matches sendMail.post.ts)
 import { and, eq, ne } from 'drizzle-orm'
-import { hashPassword } from '~/lib/auth/password'
+import { hashPassword, verifyPassword } from '~/lib/auth/password'
+import { revokeUserSessions } from '~/lib/auth/session'
+import { sanitizeUserCss } from '~/lib/security'
 import { useDb } from '~/lib/db/d1'
 import { users } from '~/lib/db/schema'
 import { getCfEnv } from '~/lib/cf-env'
@@ -20,6 +22,7 @@ type SaveSettingsReq = {
   css?: string
   js?: string
   eMailVerificationCode?: string
+  oldPassword?: string
 }
 
 function getKv(event: any): KVNamespace {
@@ -33,17 +36,21 @@ function getKv(event: any): KVNamespace {
 }
 
 export default defineEventHandler(async (event) => {
-  const {
-    username,
-    password,
-    nickname,
-    avatarUrl,
-    slogan,
-    coverUrl,
-    newEMail,
-    eMailVerificationCode,
-    ...rest
-  } = (await readBody(event)) as SaveSettingsReq
+  // Only these fields are taken. `eMail` used to pass through `...rest`
+  // straight into the row, which changed the address without its code; a
+  // new address goes through `newEMail` and the code sent to it.
+  const body = ((await readBody(event)) ?? {}) as Record<string, unknown>
+  const text = (key: string): string | undefined => (typeof body[key] === 'string' ? (body[key] as string) : undefined)
+  const username = text('username')
+  const password = text('password')
+  const oldPassword = text('oldPassword')
+  const nickname = text('nickname')
+  const avatarUrl = text('avatarUrl')
+  const slogan = text('slogan')
+  const coverUrl = text('coverUrl')
+  const newEMail = text('newEMail')
+  const eMailVerificationCode = text('eMailVerificationCode')
+  const css = body.css === undefined ? undefined : sanitizeUserCss(body.css)
 
   const userId = event.context.userId
   if (!userId) {
@@ -53,13 +60,25 @@ export default defineEventHandler(async (event) => {
   const db = useDb(event)
 
   const updated: SaveSettingsReq = {}
-  if (password) updated.password = await hashPassword(password)
-  updated.nickname = nickname || '无名侠士'
-  updated.avatarUrl = avatarUrl || '/avatar.webp'
-  updated.slogan = slogan || '星垂平野阔，月涌大江流。'
-  updated.coverUrl = coverUrl || '/cover.webp'
+  if (password) {
+    // A new password needs the current one: a stolen session alone cannot
+    // lock its owner out.
+    const current = await db.select({ password: users.password }).from(users).where(eq(users.id, userId)).limit(1)
+    const check = current[0] && oldPassword ? await verifyPassword(oldPassword, current[0].password) : { valid: false }
+    if (!check.valid) {
+      return { success: false, message: '当前密码不正确' }
+    }
+    if (password.length < 8 || password.length > 200) {
+      return { success: false, message: '新密码长度需在 8 到 200 个字符之间' }
+    }
+    updated.password = await hashPassword(password)
+  }
+  updated.nickname = (nickname || '无名侠士').slice(0, 100)
+  updated.avatarUrl = (avatarUrl || '/avatar.webp').slice(0, 1000)
+  updated.slogan = (slogan || '星垂平野阔，月涌大江流。').slice(0, 500)
+  updated.coverUrl = (coverUrl || '/cover.webp').slice(0, 1000)
 
-  const data: SaveSettingsReq = { ...updated, ...rest }
+  const data: SaveSettingsReq = { ...updated, ...(css !== undefined ? { css } : {}) }
 
   if (username) {
     const userExist = await db
@@ -129,6 +148,10 @@ export default defineEventHandler(async (event) => {
   if (data.css !== undefined) setPayload.css = data.css
 
   await db.update(users).set(setPayload).where(eq(users.id, userId))
+  if (data.password !== undefined) {
+    // Every session of this account, this one included, signs in again.
+    await revokeUserSessions(event, userId)
+  }
 
   return { success: true }
 })

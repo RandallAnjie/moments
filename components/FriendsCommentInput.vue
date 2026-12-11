@@ -19,7 +19,7 @@ import {useAnimate, useStorage} from '@vueuse/core'
 import { insertTextAtCursor } from '~/lib/utils';
 import {toast} from "vue-sonner";
 
-const token = useCookie('token')
+const token = useSignedIn()
 
 const recaptchaSiteKey = ref('')
 

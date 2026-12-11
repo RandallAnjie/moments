@@ -59,7 +59,7 @@ definePageMeta({
   scrollToTop: false,
 });
 
-const token = useCookie('token');
+const token = useSignedIn();
 
 const search = ref('');
 

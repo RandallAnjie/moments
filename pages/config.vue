@@ -194,7 +194,7 @@
 
         <div class="flex flex-col gap-2 qus-box">
           <Label for="mailPass" class="font-bold">邮局密码</Label>
-          <Input type="text" id="mailPass" placeholder="邮局密码" autocomplete="off" v-model="state.mailPass" />
+          <Input type="password" id="mailPass" placeholder="邮局密码（已设置时显示 ********，不改动即保留原值）" autocomplete="off" v-model="state.mailPass" />
         </div>
 
         <div class="flex flex-col gap-2 qus-box">
@@ -340,7 +340,7 @@
 
         <div class="flex flex-col gap-2 qus-box">
           <Label for="recaptchaSecretKey" class="font-bold">reCaptcha Secret Key</Label>
-          <Input type="text" id="recaptchaSecretKey" placeholder="reCaptcha Secret Key" autocomplete="off" v-model="state.recaptchaSecretKey" />
+          <Input type="password" id="recaptchaSecretKey" placeholder="reCaptcha Secret Key（已设置时显示 ********）" autocomplete="off" v-model="state.recaptchaSecretKey" />
         </div>
       </div>
     </template>
@@ -387,7 +387,7 @@
 <script setup lang="ts">
 import { settingsUpdateEvent } from '~/lib/event'
 import { getImgUrl } from '~/lib/utils'
-const token = useCookie('token')
+const token = useSignedIn()
 import { useStorage } from "@vueuse/core";
 import type { User } from '~/lib/types';
 import {toast} from "vue-sonner";

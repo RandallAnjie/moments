@@ -50,7 +50,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
-const token = useCookie('token')
+const token = useSignedIn()
 import DOMPurify from 'dompurify';
 
 const imgs = computed(() => props.memo.imgs ? props.memo.imgs.split(',') : []);
@@ -177,7 +177,7 @@ const replaceNewLinesExceptInCodeBlocks = (text: any) => {
   if (text.endsWith('<br />')) {
     text = text.substring(0, text.length - 6);
   }
-  return DOMPurify.sanitize(text, { ALLOWED_TAGS: ['a', 'p', 'span', 'ul', 'ol', 'li', 'img', 'strong', 'em', 'del', 'blockquote', 'code', 'pre', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'br', 'hr', 'iframe', 'input'] });
+  return DOMPurify.sanitize(text, { ALLOWED_TAGS: ['a', 'p', 'span', 'ul', 'ol', 'li', 'img', 'strong', 'em', 'del', 'blockquote', 'code', 'pre', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'br', 'hr', 'input'], FORBID_ATTR: ['formaction'] });
 };
 
 </script>

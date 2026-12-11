@@ -1,6 +1,7 @@
 import { asc, eq } from 'drizzle-orm'
 import { useDb } from '~/lib/db/d1'
 import { comments, memos, users } from '~/lib/db/schema'
+import { publicComment } from '~/lib/security'
 
 type DetailMemoReq = {
   id: any
@@ -61,7 +62,7 @@ export default defineEventHandler(async (event) => {
   const data = {
     ...memo,
     user,
-    comments: commentRows,
+    comments: commentRows.map(publicComment),
     _count: { comments: commentRows.length },
   }
 

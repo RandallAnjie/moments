@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { useDb } from '~/lib/db/d1'
 import { users, config as configTable, systemConfig } from '~/lib/db/schema'
+import { publicSystemConfig } from '~/lib/security'
 
 type UserPublic = {
   nickname: string | null
@@ -147,7 +148,8 @@ export default defineEventHandler(async (event) => {
     ...(userData ?? {}),
     ...(configData ?? {}),
     isadmin: event.context.userId === 1,
-    ...Object.fromEntries(systemConfigRows.map((item) => [item.key, item.value])),
+    // metingToken is a server-side secret (it was read here by anyone, 2026-12-11).
+    ...publicSystemConfig(systemConfigRows),
   }
 
   return {

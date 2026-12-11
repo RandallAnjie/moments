@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { useDb, type DB } from '~/lib/db/d1'
 import { config, notifications, systemConfig } from '~/lib/db/schema'
+import { unmaskedSecret } from '~/lib/security'
 
 type SaveConfigsReq = {
     enableS3: boolean,
@@ -76,7 +77,7 @@ export default defineEventHandler(async (event) => {
     assign('s3Bucket', data.bucket)
     assign('s3Region', data.region)
     assign('s3AccessKey', data.accessKey)
-    assign('s3SecretKey', data.secretKey)
+    assign('s3SecretKey', unmaskedSecret(data.secretKey))
     assign('s3Endpoint', data.endpoint)
     assign('s3ThumbnailSuffix', data.thumbnailSuffix)
     assign('title', data.title)
@@ -87,18 +88,18 @@ export default defineEventHandler(async (event) => {
     assign('siteUrl', data.siteUrl)
     assign('enableRecaptcha', data.enableRecaptcha)
     assign('recaptchaSiteKey', data.recaptchaSiteKey)
-    assign('recaptchaSecretKey', data.recaptchaSecretKey)
+    assign('recaptchaSecretKey', unmaskedSecret(data.recaptchaSecretKey))
     assign('enableTencentMap', data.enableTencentMap)
     assign('tencentMapKey', data.tencentMapKey)
     assign('enableAliyunDective', data.enableAliyunDective)
     assign('aliyunAccessKeyId', data.aliyunAccessKeyId)
-    assign('aliyunAccessKeySecret', data.aliyunAccessKeySecret)
+    assign('aliyunAccessKeySecret', unmaskedSecret(data.aliyunAccessKeySecret))
     assign('enableEmail', data.enableEmail)
     assign('mailHost', data.mailHost)
     assign('mailPort', data.mailPort)
     assign('mailSecure', data.mailSecure)
     assign('mailUser', data.mailUser)
-    assign('mailPass', data.mailPass)
+    assign('mailPass', unmaskedSecret(data.mailPass))
     assign('mailFrom', data.mailFrom)
     assign('mailName', data.mailName)
 
@@ -150,7 +151,7 @@ export default defineEventHandler(async (event) => {
     // 路径,而是显式按下面规则走:
     //   - 传 undefined → 不动 DB,保持原值(其它字段同款语义)
     //   - 传 '' → 写入空串,等于关掉签名
-    if (data.metingToken !== undefined) {
+    if (unmaskedSecret(data.metingToken) !== undefined) {
         await updateSystemConfig(db, 'metingToken', data.metingToken, 1)
     }
     await updateSystemConfig(db, 'customWeather', data.customWeather ? '1' : '0', 1)

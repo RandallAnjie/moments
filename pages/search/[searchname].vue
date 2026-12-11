@@ -28,7 +28,7 @@ import MemoInput from "~/components/MemoInput.vue";
 import FriendsMemo from "~/components/FriendsMemo.vue";
 
 const getMore = ref(null);
-const token = useCookie('token')
+const token = useSignedIn()
 const route = useRoute();
 const searchname = route.params.searchname;
 

@@ -1,4 +1,5 @@
 import { getCfEnv } from '~/lib/cf-env'
+import { UPLOAD_TYPES } from '~/lib/security'
 
 export default defineEventHandler(async (event) => {
   const filename = getRouterParam(event, 'filename')
@@ -31,7 +32,15 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: 'Not Found' })
   }
 
-  setHeader(event, 'Content-Type', obj.httpMetadata?.contentType ?? 'application/octet-stream')
+  // Served by its extension from a fixed list, never by the type stored with
+  // it (older uploads kept whatever the browser claimed: image/svg+xml,
+  // text/html). Nothing here may run as a page of this origin.
+  const ext = filename.includes('.') ? filename.split('.').pop()!.toLowerCase() : ''
+  const safeType = UPLOAD_TYPES[ext]
+  setHeader(event, 'Content-Type', safeType ?? 'application/octet-stream')
+  if (!safeType) setHeader(event, 'Content-Disposition', 'attachment')
+  setHeader(event, 'X-Content-Type-Options', 'nosniff')
+  setHeader(event, 'Content-Security-Policy', "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; sandbox")
   setHeader(event, 'Content-Length', obj.size.toString())
   // CF 官方 R2Object 暴露 httpEtag(带引号);第三方 R2 兼容 shim
   // 偶尔只暴露 etag(裸 sha)。两个都 fallback,setHeader 不会拿到

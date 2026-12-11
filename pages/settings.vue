@@ -39,7 +39,12 @@
 
     <div class="flex flex-col gap-2">
       <Label for="password" class="font-bold">密码</Label>
-      <Input type="password" id="password" placeholder="留空则不修改密码" autocomplete="off" v-model="state.password" />
+      <Input type="password" id="password" placeholder="留空则不修改密码" autocomplete="new-password" v-model="state.password" />
+    </div>
+
+    <div class="flex flex-col gap-2" v-if="state.password">
+      <Label for="oldPassword" class="font-bold">当前密码</Label>
+      <Input type="password" id="oldPassword" placeholder="修改密码需要输入当前密码" autocomplete="current-password" v-model="state.oldPassword" />
     </div>
 
     <div class="flex flex-col gap-2">
@@ -91,7 +96,7 @@
 <script setup lang="ts">
 import { settingsUpdateEvent } from '~/lib/event'
 import { getImgUrl } from '~/lib/utils'
-const token = useCookie('token')
+const token = useSignedIn()
 const userId = useCookie('userId')
 import { useStorage } from "@vueuse/core";
 import type { User } from '~/lib/types';
@@ -112,6 +117,7 @@ const state = reactive({
   username: '',
   eMail: '',
   password: '',
+  oldPassword: '',
   nickname: '',
   slogan: '',
   avatarUrl: '',
@@ -203,14 +209,17 @@ const saveSettings = async () => {
         loading: '保存中...',
         success: (data) => {
           if(data.success){
+            const passwordChanged = !!state.password
             state.password = ''
+            state.oldPassword = ''
             // 让 SPA 级 site-settings 缓存失效，下一次读取会重拉新值（customWeather /
             // customLocation / timeFrontend 等都是从这里读的）。
             // 配合 location.reload() 是冗余的，但 reload 一旦未来被移除就靠它兜底。
             useSiteSettings().invalidate()
             settingsUpdateEvent.emit()
-            if (state.password) {
-              token.value = ''
+            if (passwordChanged) {
+              // Every session of the account was revoked by the server.
+              $fetch('/api/user/logout', { method: 'POST' }).catch(() => {})
               userId.value = '0'
               navigateTo('/login')
               return ('密码修改成功,请重新登录')

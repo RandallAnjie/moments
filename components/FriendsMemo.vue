@@ -201,7 +201,7 @@ import {toast} from "vue-sonner";
 import DOMPurify from 'dompurify';
 import 'aplayer/dist/APlayer.min.css';
 
-const token = useCookie('token')
+const token = useSignedIn()
 let fancyBoxKey = ref(0);
 let musicBoxKey = ref(0);
 
@@ -761,7 +761,7 @@ const replaceNewLinesExceptInCodeBlocks = (text: string) => {
     text = text.slice(0, -1)
   }
 
-  const returns =  DOMPurify.sanitize(text, { ALLOWED_TAGS: ['a', 'p', 'span', 'ul', 'ol', 'li', 'img', 'strong', 'em', 'del', 'blockquote', 'code', 'pre', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'br', 'hr', 'iframe', 'input'] });
+  const returns =  DOMPurify.sanitize(text, { ALLOWED_TAGS: ['a', 'p', 'span', 'ul', 'ol', 'li', 'img', 'strong', 'em', 'del', 'blockquote', 'code', 'pre', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'br', 'hr', 'input'], FORBID_ATTR: ['formaction'] });
   return returns;
 };
 

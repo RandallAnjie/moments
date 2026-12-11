@@ -18,6 +18,7 @@ import {
 } from 'drizzle-orm'
 import { useDb } from '~/lib/db/d1'
 import { comments, memos, users } from '~/lib/db/schema'
+import { publicComment } from '~/lib/security'
 
 type ListMemoReq = {
   user: any
@@ -145,7 +146,8 @@ export default defineEventHandler(async (event) => {
         commentCountByMemo.set(c.memoId, Number(c.total) || 0)
       }
       const arr = commentsByMemo.get(c.memoId) ?? []
-      arr.push(c)
+      // Commenters' email addresses are not for readers (2026-12-11).
+      arr.push(publicComment(c))
       commentsByMemo.set(c.memoId, arr)
     }
   }

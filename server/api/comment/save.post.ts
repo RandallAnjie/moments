@@ -7,6 +7,7 @@
 import { eq } from 'drizzle-orm'
 import { aliTextJudge } from '~/utils/aliTextJudge'
 import { sendEmail } from '~/utils/sendEmail'
+import { escapeHtml } from '~/lib/security'
 import { useDb } from '~/lib/db/d1'
 import { pushToUser } from '~/lib/push'
 import type { Config } from '~/lib/db/schema'
@@ -261,10 +262,10 @@ export default defineEventHandler(async (event) => {
           .replaceAll('{Sitename}', siteConfig.title ?? '')
           .replaceAll('{SiteUrl}', siteUrl)
           .replaceAll('{MemoUrl}', `${siteUrl}/detail/${memoId}`)
-          .replaceAll('{Nickname}', username)
-          .replaceAll('{Content}', content)
-          .replaceAll('{OriginalContent}', replied.content || '')
-          .replaceAll('{Memo}', memo?.content || '')
+          .replaceAll('{Nickname}', escapeHtml(username))
+          .replaceAll('{Content}', escapeHtml(content))
+          .replaceAll('{OriginalContent}', escapeHtml(replied.content || ''))
+          .replaceAll('{Memo}', escapeHtml(memo?.content || ''))
         if (siteConfig.enableEmail) {
           await sendEmail(event, {
             email: replied.email,
@@ -323,9 +324,9 @@ export default defineEventHandler(async (event) => {
               .replaceAll('{Sitename}', siteConfig.title ?? '')
               .replaceAll('{SiteUrl}', siteUrl)
               .replaceAll('{MemoUrl}', `${siteUrl}/detail/${memoId}`)
-              .replaceAll('{Nickname}', username)
-              .replaceAll('{Content}', content)
-              .replaceAll('{Memo}', memo?.content || '')
+              .replaceAll('{Nickname}', escapeHtml(username))
+              .replaceAll('{Content}', escapeHtml(content))
+              .replaceAll('{Memo}', escapeHtml(memo?.content || ''))
             await sendEmail(event, {
               email: userat.eMail,
               subject: '新提及',
@@ -380,9 +381,9 @@ export default defineEventHandler(async (event) => {
             .replaceAll('{Sitename}', siteConfig.title ?? '')
             .replaceAll('{SiteUrl}', siteUrl)
             .replaceAll('{MemoUrl}', `${siteUrl}/detail/${memoId}`)
-            .replaceAll('{Nickname}', username)
-            .replaceAll('{Content}', content)
-            .replaceAll('{Memo}', memo?.content || '')
+            .replaceAll('{Nickname}', escapeHtml(username))
+            .replaceAll('{Content}', escapeHtml(content))
+            .replaceAll('{Memo}', escapeHtml(memo?.content || ''))
           await sendEmail(event, {
             email: owner.eMail,
             subject: '新评论',

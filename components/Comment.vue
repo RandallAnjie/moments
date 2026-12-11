@@ -71,7 +71,7 @@ import {onClickOutside} from "@vueuse/core";
 
 const emit = defineEmits(['memo-update'])
 
-const token = useCookie('token')
+const token = useSignedIn()
 const showCommentInput = ref(false)
 const props = withDefaults(
   defineProps<{

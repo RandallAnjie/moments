@@ -1,5 +1,5 @@
 export default defineNuxtRouteMiddleware((to, from) => {
-  const cookie = useCookie('token')
+  const cookie = useSignedIn()
 
   if (to.fullPath === '/settings' && !cookie.value) {
     return navigateTo('/login')
